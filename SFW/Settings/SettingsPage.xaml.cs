@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Win32;
 using SagerNet;
 using SFW.Services;
+using SFW.Updates;
 using Windows.System;
 
 namespace SFW.Settings;
@@ -68,7 +69,7 @@ public sealed partial class SettingsPage : UserControl
         InitializeCoreSettings();
         InitializeTerminalSettings();
         CoreVersion.Text = Libbox.Version();
-        WarningOptions.Visibility = CoreVersion.Text.Contains('-') ? Visibility.Visible : Visibility.Collapsed;
+        WarningOptions.Visibility = BuildInfo.IsPrereleaseVersion(CoreVersion.Text) ? Visibility.Visible : Visibility.Collapsed;
 
         AppLanguage.SelectedIndex = Array.IndexOf(L.Languages, L.Preference);
         AppLanguage.SelectionChanged += (_, _) =>
@@ -196,7 +197,7 @@ public sealed partial class SettingsPage : UserControl
         {
             Login.Toggled -= ChangeLogin;
             using var run = Registry.CurrentUser.OpenSubKey(RunKey);
-            Login.IsOn = string.Equals(run?.GetValue("SFW") as string, Executable + " --start-at-login", StringComparison.OrdinalIgnoreCase);
+            Login.IsOn = string.Equals(run?.GetValue("SFW-reF1nd") as string, Executable + " --start-at-login", StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception error) { Error?.Invoke(error.Message); }
         finally { Login.Toggled += ChangeLogin; }
@@ -214,8 +215,8 @@ public sealed partial class SettingsPage : UserControl
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (Login.IsOn) key.SetValue("SFW", Executable + " --start-at-login");
-            else key.DeleteValue("SFW", false);
+            if (Login.IsOn) key.SetValue("SFW-reF1nd", Executable + " --start-at-login");
+            else key.DeleteValue("SFW-reF1nd", false);
         }
         catch (Exception error)
         {
@@ -228,11 +229,12 @@ public sealed partial class SettingsPage : UserControl
 
     private void CopyCoreVersion(object sender, RoutedEventArgs e) => AlertState.CopyToClipboard(CoreVersion.Text);
 
-    private void OpenDocumentation(object sender, RoutedEventArgs e) => OpenUri($"https://sing-box.sagernet.org/{L.Language}/docs/");
-    private void OpenChangelog(object sender, RoutedEventArgs e) => OpenUri($"https://sing-box.sagernet.org/{L.Language}/docs/changelog/");
-    private void OpenConfiguration(object sender, RoutedEventArgs e) => OpenUri($"https://sing-box.sagernet.org/{L.Language}/docs/configuration/");
-    private void OpenSourceCode(object sender, RoutedEventArgs e) => OpenUri("https://github.com/SagerNet/sing-box");
-    private void OpenReleases(object sender, RoutedEventArgs e) => OpenUri("https://github.com/SagerNet/sing-box/releases");
+    private void OpenDocumentation(object sender, RoutedEventArgs e) => OpenUri($"https://ref1nd.github.io/sing-box-docs/{L.Language}/docs/");
+    private void OpenChangelog(object sender, RoutedEventArgs e) => OpenUri($"https://ref1nd.github.io/sing-box-docs/{L.Language}/docs/changelog/");
+    private void OpenConfiguration(object sender, RoutedEventArgs e) => OpenUri($"https://ref1nd.github.io/sing-box-docs/{L.Language}/docs/configuration/");
+    private void OpenSourceCode(object sender, RoutedEventArgs e) => OpenUri("https://github.com/reF1nd/sing-box-for-windows");
+    private void OpenCoreSourceCode(object sender, RoutedEventArgs e) => OpenUri("https://github.com/reF1nd/sing-box");
+    private void OpenReleases(object sender, RoutedEventArgs e) => OpenUri(UpdateInfo.ReleasesUrl);
 
     private static void OpenUri(string url) => _ = Launcher.LaunchUriAsync(new Uri(url));
 

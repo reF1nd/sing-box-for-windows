@@ -8,15 +8,92 @@ namespace SFW.Service;
 
 internal static class ServiceData
 {
-    private const string LegacyDaemonSid = "S-1-5-80-1312116681-498703960-1663472398-2001210730-4218040922";
+    private const string LegacyDaemonSid = "S-1-5-80-899819529-4214315778-725746392-392242921-3911902626";
     private const string SettingsFile = "settings.json";
     private const string LegacySettingsFile = "security.json";
-    private const string InstallKey = @"HKEY_LOCAL_MACHINE\SOFTWARE\SagerNet\sing-box";
+    private const string InstallKey = @"HKEY_LOCAL_MACHINE\SOFTWARE\reF1nd\sing-box";
+    private const string OfficialInstallKey = @"SOFTWARE\SagerNet\sing-box";
+    private static readonly string[] OfficialProductKeys =
+    [
+        @"SOFTWARE\b04debae-1e49-5a92-ae01-360bcd3e85c5",
+        @"SOFTWARE\b6d2f0ca-087a-57c9-83bc-d950658cb858",
+    ];
+
     internal static string InstalledRoot
     {
         get => Registry.GetValue(InstallKey, "DaemonDataDirectory", null)
-            as string ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), WindowsService.Name);
-        set => Registry.SetValue(InstallKey, "DaemonDataDirectory", value);
+            as string ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), WindowsService.DataDirectoryName);
+        set
+        {
+            AssertNotOfficialPath(value);
+            Registry.SetValue(InstallKey, "DaemonDataDirectory", value);
+        }
+    }
+
+    internal static bool OverlapsOfficialPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path)) return false;
+        var candidate = NormalizePath(path);
+        foreach (var official in GetProtectedOfficialPaths())
+        {
+            if (PathsOverlap(candidate, official)) return true;
+        }
+        return false;
+    }
+
+    internal static void AssertNotOfficialPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        var candidate = NormalizePath(path);
+        foreach (var official in GetProtectedOfficialPaths())
+        {
+            if (PathsOverlap(candidate, official))
+                throw new InvalidOperationException($"The directory overlaps an official sing-box installation: {official}");
+        }
+    }
+
+    private static string NormalizePath(string path) =>
+        Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+    private static bool PathsOverlap(string first, string second) =>
+        first.Equals(second, StringComparison.OrdinalIgnoreCase) ||
+        first.StartsWith(second + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+        second.StartsWith(first + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    private static List<string> GetProtectedOfficialPaths()
+    {
+        var paths = new List<string>();
+        void Add(string? candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate) || !Path.IsPathRooted(candidate)) return;
+            try { paths.Add(NormalizePath(candidate)); }
+            catch { }
+        }
+        var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        var programFiles = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ProgramW6432"))
+            ? Environment.GetEnvironmentVariable("ProgramW6432")!
+            : Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        Add(Path.Combine(programData, "sing-box-daemon"));
+        Add(Path.Combine(programData, "sing-box"));
+        Add(Path.Combine(programData, "sing-box-windows"));
+        Add(Path.Combine(programFiles, "sing-box"));
+        Add(Path.Combine(programFiles, "SFW.Service"));
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using var layout = hklm.OpenSubKey(OfficialInstallKey);
+            if (layout != null)
+            {
+                Add(layout.GetValue("DaemonDataDirectory") as string);
+                Add(layout.GetValue("ApplicationDataDirectory") as string);
+            }
+            foreach (var productKey in OfficialProductKeys)
+            {
+                using var product = hklm.OpenSubKey(productKey);
+                Add(product?.GetValue("InstallLocation") as string);
+            }
+        }
+        return paths;
     }
 
     internal static void SetInsecureMode(bool enabled)
@@ -26,7 +103,9 @@ internal static class ServiceData
         {
             throw new UnauthorizedAccessException();
         }
-        var root = new DirectoryInfo(InstalledRoot);
+        var rootPath = InstalledRoot;
+        AssertNotOfficialPath(rootPath);
+        var root = new DirectoryInfo(rootPath);
         ValidateDirectory(root);
         var temporary = Path.Combine(root.FullName, Path.GetRandomFileName());
         try
@@ -43,6 +122,7 @@ internal static class ServiceData
     internal static string Prepare(string[] startup)
     {
         var root = startup.Length > 0 ? startup[0] : InstalledRoot;
+        AssertNotOfficialPath(root);
         var security = new DirectorySecurity();
         security.SetSecurityDescriptorSddlForm("O:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
         var dataRoot = new DirectoryInfo(root);

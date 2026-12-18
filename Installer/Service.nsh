@@ -68,7 +68,7 @@ Function SFWStopService
   ${If} $0 == ""
     Goto done
   ${EndIf}
-  StrCpy $ServiceError "The existing sing-box service belongs to another installation."
+  StrCpy $ServiceError "The existing sing-box-reF1nd service belongs to another installation."
   System::Call 'shell32::CommandLineToArgvW(w r0, *i .r1) p.r2'
   ${If} $2 P= 0
     Goto done
@@ -77,14 +77,18 @@ Function SFWStopService
   System::Call 'kernel32::lstrcpynW(w .r4, p r3, i ${NSIS_MAX_STRLEN}) p'
   System::Call 'kernel32::LocalFree(p r2)'
   ${If} $4 != $6
-  ${AndIf} $5 == "sing-box-windows"
-    StrCpy $6 "$PROGRAMFILES64\SFW.Service\SFW.Service.exe"
+  ${AndIf} $5 == "sing-box-windows-reF1nd"
+    ${If} $4 != "$INSTDIR\SFW.Service-reF1nd.exe"
+      StrCpy $6 "$PROGRAMFILES64\SFW.Service-reF1nd\SFW.Service-reF1nd.exe"
+    ${Else}
+      StrCpy $6 "$INSTDIR\SFW.Service-reF1nd.exe"
+    ${EndIf}
   ${EndIf}
   ${If} $4 != $6
     Goto done
   ${EndIf}
 
-  StrCpy $ServiceError "Could not open the existing sing-box service."
+  StrCpy $ServiceError "Could not open the existing sing-box-reF1nd service."
   System::Call 'advapi32::OpenSCManagerW(p 0, p 0, i 1) p.r0'
   ${If} $0 P= 0
     Goto done
@@ -95,7 +99,7 @@ Function SFWStopService
     Goto done
   ${EndIf}
   StrCpy $7 $1
-  StrCpy $ServiceError "Could not stop the existing sing-box service."
+  StrCpy $ServiceError "Could not stop the existing sing-box-reF1nd service."
   System::Alloc 28
   Pop $2
   StrCpy $3 300
@@ -127,7 +131,7 @@ FunctionEnd
 !macro SFWStopService name image handle running failure
   System::Store S
   StrCpy $5 "${name}"
-  StrCpy $6 "${image}"
+  StrCpy $6 '${image}'
   StrCpy $7 0
   StrCpy $8 0
   Call SFWStopService
@@ -143,17 +147,17 @@ FunctionEnd
   StrCpy $ServiceError ""
   StrCpy $LegacyService 0
   StrCpy $NativeService 0
-  !insertmacro SFWStopService "sing-box-daemon" "$previousInstallDir\resources\daemon\sing-box-daemon.exe" $LegacyService $LegacyWasRunning ${failure}
-  !insertmacro SFWStopService "sing-box-windows" "$previousInstallDir\SFW.Service.exe" $NativeService $NativeWasRunning ${failure}
+  !insertmacro SFWStopService "sing-box-daemon-reF1nd" "$previousInstallDir\resources\daemon\sing-box-daemon.exe" $LegacyService $LegacyWasRunning ${failure}
+  !insertmacro SFWStopService "sing-box-windows-reF1nd" "$previousInstallDir\SFW.Service-reF1nd.exe" $NativeService $NativeWasRunning ${failure}
 !macroend
 
 !macro SFWRunService arguments
-  nsExec::ExecToLog '"$INSTDIR\SFW.Service.exe" ${arguments}'
+  nsExec::ExecToLog '"$INSTDIR\SFW.Service-reF1nd.exe" ${arguments}'
   Pop $ServiceCommandResult
 !macroend
 
 !macro SFWInstallService failure
-  DetailPrint "Installing the sing-box service..."
+  DetailPrint "Installing the sing-box-reF1nd service..."
   StrCpy $0 ""
   ${If} $migrateExistingData == ${BST_CHECKED}
     ${If} $legacyInstallation == 1
@@ -163,7 +167,7 @@ FunctionEnd
   ${EndIf}
   !insertmacro SFWRunService 'install "$daemonDataDirectory"$0'
   ${If} $ServiceCommandResult != 0
-    StrCpy $ServiceError "Could not install the sing-box service (error $ServiceCommandResult)."
+    StrCpy $ServiceError "Could not install the sing-box-reF1nd service (error $ServiceCommandResult)."
     Goto ${failure}
   ${EndIf}
   ${If} $LegacyService P<> 0
@@ -173,12 +177,12 @@ FunctionEnd
       ${If} $NativeService P= 0
         !insertmacro SFWRunService "uninstall"
       ${EndIf}
-      StrCpy $ServiceError "Could not remove the previous sing-box service."
+      StrCpy $ServiceError "Could not remove the previous sing-box-reF1nd service."
       Goto ${failure}
     ${EndIf}
     System::Call 'advapi32::CloseServiceHandle(p $LegacyService)'
     StrCpy $LegacyService 0
-    DeleteRegKey HKLM "SYSTEM\CurrentControlSet\Services\EventLog\Application\sing-box-daemon"
+    DeleteRegKey HKLM "SYSTEM\CurrentControlSet\Services\EventLog\Application\sing-box-daemon-reF1nd"
     ClearErrors
   ${EndIf}
   ${If} $NativeService P<> 0
@@ -193,7 +197,7 @@ FunctionEnd
       System::Call 'advapi32::StartServiceW(p ${handle}, i 0, p 0) i.s'
       Pop $ServiceCommandResult
       ${If} $ServiceCommandResult == 0
-        StrCpy $ServiceError "$ServiceError$\r$\nCould not restart the previous sing-box service."
+        StrCpy $ServiceError "$ServiceError$\r$\nCould not restart the previous sing-box-reF1nd service."
       ${EndIf}
     ${EndIf}
     System::Call 'advapi32::CloseServiceHandle(p ${handle})'
@@ -210,7 +214,7 @@ FunctionEnd
   DetailPrint "$(removingService)"
   !insertmacro SFWRunService "uninstall"
   ${If} $ServiceCommandResult != 0
-    StrCpy $ServiceError "Could not uninstall the sing-box service (error $ServiceCommandResult)."
+    StrCpy $ServiceError "Could not uninstall the sing-box-reF1nd service (error $ServiceCommandResult)."
     Goto ${failure}
   ${EndIf}
 !macroend

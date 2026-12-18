@@ -8,7 +8,9 @@ namespace SFW.Updates;
 
 internal static partial class ReleaseNotes
 {
-    private static readonly Uri BaseUri = new("https://sing-box.sagernet.org/");
+    private static readonly Uri SiteOrigin = new("https://ref1nd.github.io/");
+    private const string DocsPathPrefix = "/sing-box-docs";
+    private const string UpstreamDocsHost = "sing-box.sagernet.org";
     private static readonly FontFamily CodeFont = new("Cascadia Mono, Consolas");
     private static readonly Dictionary<string, string> Shortcodes = new(StringComparer.Ordinal)
     {
@@ -139,8 +141,7 @@ internal static partial class ReleaseNotes
             if (links && character == '[' &&
                 text.IndexOf("](", index + 1, StringComparison.Ordinal) is var labelEnd and > 0 &&
                 text.IndexOf(')', labelEnd + 2) is var targetEnd and > 0 &&
-                Uri.TryCreate(BaseUri, text[(labelEnd + 2)..targetEnd], out var target) &&
-                target.Scheme is "http" or "https")
+                TryResolveLink(text[(labelEnd + 2)..targetEnd], out var target))
             {
                 Flush();
                 var link = new Hyperlink { NavigateUri = target };
@@ -154,8 +155,8 @@ internal static partial class ReleaseNotes
                 var label = match.Value.TrimEnd('.', ',', ';', ':', '!', '?', ']', '*');
                 if (label.EndsWith(')') && label.Count(c => c == ')') > label.Count(c => c == '('))
                     label = label[..^1];
-                var url = label.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "http://" + label : label;
-                if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                var url = label.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + label : label;
+                if (TryResolveLink(url, out var uri))
                 {
                     Flush();
                     inlines.Add(new Hyperlink { NavigateUri = uri, Inlines = { new Run { Text = label } } });
@@ -167,5 +168,54 @@ internal static partial class ReleaseNotes
             index++;
         }
         Flush();
+    }
+
+    private static bool TryResolveLink(string raw, out Uri? target)
+    {
+        Uri? candidate;
+        if (raw.StartsWith("//", StringComparison.Ordinal))
+        {
+            Uri.TryCreate(SiteOrigin, raw, out candidate);
+        }
+        else if (Uri.TryCreate(raw, UriKind.Absolute, out var absolute))
+        {
+            candidate = absolute;
+        }
+        else
+        {
+            Uri.TryCreate(SiteOrigin, raw, out candidate);
+        }
+        if (candidate != null && candidate.Scheme == Uri.UriSchemeHttps)
+        {
+            if (string.Equals(candidate.Host, UpstreamDocsHost, StringComparison.OrdinalIgnoreCase) &&
+                candidate.IsDefaultPort)
+            {
+                var upstreamPath = candidate.PathAndQuery + candidate.Fragment;
+                if (!upstreamPath.StartsWith('/')) upstreamPath = "/" + upstreamPath;
+                if (!Uri.TryCreate(SiteOrigin, DocsPathPrefix + upstreamPath, out candidate))
+                {
+                    target = null;
+                    return false;
+                }
+            }
+            else if (string.Equals(candidate.Host, SiteOrigin.Host, StringComparison.OrdinalIgnoreCase) &&
+                     candidate.IsDefaultPort)
+            {
+                var path = candidate.AbsolutePath;
+                if (!path.StartsWith(DocsPathPrefix + "/", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(path, DocsPathPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!Uri.TryCreate(SiteOrigin, DocsPathPrefix + candidate.PathAndQuery + candidate.Fragment, out candidate))
+                    {
+                        target = null;
+                        return false;
+                    }
+                }
+            }
+            target = candidate;
+            return true;
+        }
+        target = null;
+        return false;
     }
 }

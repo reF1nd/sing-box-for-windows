@@ -22,7 +22,7 @@ function Initialize-TransitionStateStorage() {
         [Environment+SpecialFolder]::CommonApplicationData
     )
     $expectedPath = Join-Path `
-        (Join-Path $commonApplicationData "sing-box-installer") `
+        (Join-Path $commonApplicationData "sing-box-reF1nd-installer") `
         "data-transition.json"
     if (-not [System.IO.Path]::GetFullPath($StatePath).Equals(
             [System.IO.Path]::GetFullPath($expectedPath),
@@ -215,7 +215,7 @@ function Get-WindowsProfiles() {
         $profiles[$UserSid] = [PSCustomObject]@{
             UserID = $UserSid
             DataPath = $dataPath
-            LegacyDataPath = Join-Path (Split-Path -Parent $dataPath) "sing-box-for-desktop"
+            LegacyDataPath = Join-Path (Split-Path -Parent $dataPath) "sing-box-for-desktop-ref1nd"
         }
         return $profiles
     }
@@ -228,8 +228,8 @@ function Get-WindowsProfiles() {
         $profilePath = [Environment]::ExpandEnvironmentVariables($profileImagePath)
         $profiles[$profileKey.PSChildName] = [PSCustomObject]@{
             UserID = $profileKey.PSChildName
-            DataPath = Join-Path $profilePath "AppData\Roaming\sing-box"
-            LegacyDataPath = Join-Path $profilePath "AppData\Roaming\sing-box-for-desktop"
+            DataPath = Join-Path $profilePath "AppData\Roaming\sing-box-reF1nd"
+            LegacyDataPath = Join-Path $profilePath "AppData\Roaming\sing-box-for-desktop-ref1nd"
         }
     }
     return $profiles
@@ -411,7 +411,25 @@ function Remove-TransitionState() {
     }
 }
 
+function Assert-TransitionNotOfficial([object]$State) {
+    foreach ($directory in @(
+            $State.PreviousApplicationDataDirectory,
+            $State.ApplicationDataDirectory,
+            $State.PreviousDaemonDataDirectory,
+            $State.DaemonDataDirectory
+        )) {
+        Assert-NotOfficialPath $directory
+    }
+    foreach ($copy in @($State.ApplicationCopies)) {
+        if ($null -ne $copy) {
+            Assert-NotOfficialPath $copy.Source
+            Assert-NotOfficialPath $copy.Target
+        }
+    }
+}
+
 function Complete-Transition([object]$State) {
+    Assert-TransitionNotOfficial $State
     if ($State.Phase -ne "Committed") {
         $State.Phase = "Committed"
         Write-TransitionState $State
@@ -439,6 +457,7 @@ function Undo-Transition([object]$State) {
     if ($State.Phase -eq "Committed") {
         throw "A committed data migration cannot be rolled back."
     }
+    Assert-TransitionNotOfficial $State
     if ($State.ApplicationChanged) {
         foreach ($copy in @($State.ApplicationCopies)) {
             if (-not (Test-Path -LiteralPath $copy.Target)) {
@@ -467,7 +486,7 @@ function Test-InstalledTransition([object]$State) {
         [Microsoft.Win32.RegistryView]::Registry64
     )
     try {
-        $layout = $machine.OpenSubKey("SOFTWARE\SagerNet\sing-box")
+        $layout = $machine.OpenSubKey("SOFTWARE\reF1nd\sing-box")
         if ($null -eq $layout) {
             return $false
         }
@@ -566,6 +585,7 @@ try {
         DaemonMove = $daemonMove
         ApplicationCopies = $copies
     }
+    Assert-TransitionNotOfficial $state
     Write-TransitionState $state
     foreach ($copy in $copies) {
         Invoke-DirectoryTransfer $copy.Source $copy.Target $copy.TargetUserID $copy.Move

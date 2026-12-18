@@ -10,18 +10,23 @@ namespace SFW.Service;
 internal static class Installer
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
-    private const string LocalDumpsKey = @"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\SFW.exe";
+    private const string LocalDumpsKey = @"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\SFW-reF1nd.exe";
 
     internal static void Install(string[] startup)
     {
-        RegisterCrashDumps();
+        ServiceData.AssertNotOfficialPath(AppContext.BaseDirectory);
         var oldImage = WindowsService.RegisteredImagePath;
+        if (oldImage != null && !IsOwnedImagePath(oldImage))
+        {
+            throw new InvalidOperationException("The existing sing-box-reF1nd service belongs to another installation.");
+        }
+        RegisterCrashDumps();
         var wasRunning = oldImage != null && Stop();
         try
         {
             Configure(oldImage == null, WindowsService.ImagePath);
             RunSc("failure", WindowsService.Name, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000");
-            RunSc("description", WindowsService.Name, "Privileged service for sing-box");
+            RunSc("description", WindowsService.Name, "Privileged service for sing-box-reF1nd");
             Start(startup);
         }
         catch
@@ -35,10 +40,12 @@ internal static class Installer
             if (wasRunning) Start([]);
             throw;
         }
-        var legacyDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SFW.Service");
-        var legacyImage = $"\"{Path.Combine(legacyDirectory, WindowsService.Executable)}\" run";
+        var legacyDirectory = WindowsService.LegacyInstallDirectory;
+        var legacyImage = WindowsService.LegacyImagePath;
         if (string.Equals(oldImage, legacyImage, StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(WindowsService.ImagePath, legacyImage, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(WindowsService.ImagePath, legacyImage, StringComparison.OrdinalIgnoreCase) &&
+            Directory.Exists(legacyDirectory) &&
+            (File.GetAttributes(legacyDirectory) & FileAttributes.ReparsePoint) == 0)
         {
             try
             {
@@ -51,10 +58,49 @@ internal static class Installer
         }
     }
 
+    internal static bool IsOwnedImagePath(string? registeredImagePath)
+    {
+        if (string.IsNullOrWhiteSpace(registeredImagePath))
+        {
+            return false;
+        }
+        if (string.Equals(registeredImagePath, WindowsService.ImagePath, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(registeredImagePath, WindowsService.LegacyImagePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using var product = hklm.OpenSubKey(WindowsService.ProductRegistryKey);
+            var previousInstall = product?.GetValue("InstallLocation") as string;
+            if (string.IsNullOrWhiteSpace(previousInstall) || !Path.IsPathRooted(previousInstall))
+            {
+                continue;
+            }
+            var previousFull = Path.GetFullPath(previousInstall);
+            if (ServiceData.OverlapsOfficialPath(previousFull))
+            {
+                continue;
+            }
+            var previousImage = $"\"{Path.Combine(previousFull, WindowsService.Executable)}\" run";
+            if (string.Equals(registeredImagePath, previousImage, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     internal static void Uninstall()
     {
-        if (WindowsService.RegisteredImagePath != null)
+        var oldImage = WindowsService.RegisteredImagePath;
+        if (oldImage != null)
         {
+            if (!string.Equals(oldImage, WindowsService.ImagePath, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("The existing sing-box-reF1nd service belongs to another installation.");
+            }
             Stop();
             RunSc("delete", WindowsService.Name);
         }
@@ -74,7 +120,7 @@ internal static class Installer
     private static void Configure(bool create, string imagePath)
     {
         RunSc(create ? "create" : "config", WindowsService.Name, "binPath=", imagePath,
-            "displayname=", "sing-box for Windows", "start=", "auto", "depend=", "Tcpip", "obj=", "LocalSystem");
+            "displayname=", "sing-box for Windows (reF1nd)", "start=", "auto", "depend=", "Tcpip", "obj=", "LocalSystem");
     }
 
     private static void RunSc(params string[] arguments)

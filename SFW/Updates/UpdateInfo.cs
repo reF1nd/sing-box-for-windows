@@ -16,14 +16,31 @@ internal partial class UpdateJson : JsonSerializerContext { }
 internal sealed record UpdateInfo(string VersionName, string ReleaseURL, string DownloadURL,
     string ReleaseNotes, bool IsPrerelease, long FileSize, string? Digest = null)
 {
-    private const string Api = "https://api.github.com/repos/SagerNet/sing-box/releases";
+    internal const string ReleasesRepository = "reF1nd/sing-box-releases";
+    internal const string ReleasesUrl = $"https://github.com/{ReleasesRepository}/releases";
+    internal const string MinimumNativeVersion = "1.15.0-beta.2-reF1nd";
+    private const string Api = $"https://api.github.com/repos/{ReleasesRepository}/releases";
+    private const string DownloadPrefix = $"https://github.com/{ReleasesRepository}/releases/download/";
     private static readonly string Architecture = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
     internal static readonly string CurrentVersion = BuildInfo.Version;
-    internal static readonly bool Prerelease = CurrentVersion.Split('+')[0].Contains('-');
+    internal static readonly bool Prerelease = BuildInfo.IsPrereleaseVersion(CurrentVersion);
+
+    private static bool IsSupportedNativeRelease(string version, string downloadUrl)
+    {
+        if (!BuildInfo.HasForkSuffix(version)) return false;
+        if (!string.Equals(version, MinimumNativeVersion, StringComparison.Ordinal) &&
+            !Libbox.CompareSemver(version, MinimumNativeVersion))
+            return false;
+        if (!downloadUrl.StartsWith(DownloadPrefix, StringComparison.OrdinalIgnoreCase) ||
+            !Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri))
+            return false;
+        return string.Equals(Path.GetFileName(uri.AbsolutePath), $"SFW-{version}-{Architecture}.exe", StringComparison.Ordinal);
+    }
 
     internal bool AppliesTo(bool beta, bool force = false)
     {
+        if (!IsSupportedNativeRelease(VersionName, DownloadURL)) return false;
         if (IsPrerelease && !beta) return false;
         return force || Libbox.CompareSemver(VersionName, CurrentVersion) ||
             (!beta && Prerelease && Libbox.CompareSemver(CurrentVersion, VersionName));
@@ -38,7 +55,7 @@ internal sealed record UpdateInfo(string VersionName, string ReleaseURL, string 
 
     internal static async Task<UpdateInfo?> CheckAsync(bool beta, string token, CancellationToken cancellation, bool force = false)
     {
-        using var request = Request(Api + (beta ? "?per_page=3" : "/latest"));
+        using var request = Request(Api + (beta ? "?per_page=10" : "/latest"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         if (token.Trim() is { Length: > 0 } bearer)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
@@ -59,7 +76,8 @@ internal sealed record UpdateInfo(string VersionName, string ReleaseURL, string 
                 var info = new UpdateInfo(version, release.GetProperty("html_url").GetString()!,
                     asset.GetProperty("browser_download_url").GetString()!,
                     release.TryGetProperty("body", out var notes) ? notes.GetString() ?? "" : "",
-                    release.GetProperty("prerelease").GetBoolean(), asset.GetProperty("size").GetInt64(),
+                    release.GetProperty("prerelease").GetBoolean() || BuildInfo.IsPrereleaseVersion(version),
+                    asset.GetProperty("size").GetInt64(),
                     asset.TryGetProperty("digest", out var digest) ? digest.GetString() : null);
                 if (info.AppliesTo(beta, force)) best = info;
                 break;
@@ -78,7 +96,25 @@ internal sealed record UpdateInfo(string VersionName, string ReleaseURL, string 
         var directory = Path.Combine(Preferences.CacheDirectory, "updates");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, Path.GetFileName(new Uri(DownloadURL).AbsolutePath));
-        if (FileSize > 0 && File.Exists(path) && new FileInfo(path).Length == FileSize) return File.OpenRead(path);
+        if (FileSize > 0 && File.Exists(path) && new FileInfo(path).Length == FileSize)
+        {
+            var cached = File.OpenRead(path);
+            try
+            {
+                if (Digest == null ||
+                    Digest.Equals("sha256:" + Convert.ToHexString(await SHA256.HashDataAsync(cached, cancellation)), StringComparison.OrdinalIgnoreCase))
+                {
+                    cached.Position = 0;
+                    return cached;
+                }
+            }
+            catch
+            {
+                cached.Dispose();
+                throw;
+            }
+            cached.Dispose();
+        }
         foreach (var entry in Directory.EnumerateFiles(directory, "SFW-*"))
         {
             if (!entry.EndsWith(".exe", StringComparison.Ordinal) && !entry.EndsWith(".exe.download", StringComparison.Ordinal)) continue;

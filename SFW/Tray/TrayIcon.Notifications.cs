@@ -9,7 +9,7 @@ namespace SFW.Tray;
 
 internal sealed partial class TrayIcon
 {
-    private const string AppId = "io.nekohasekai.sfw";
+    private const string AppId = "io.reF1nd.sfw";
     private ToastNotifier? _notifier;
 
     private static string Tag(string identifier) =>
