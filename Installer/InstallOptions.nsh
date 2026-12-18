@@ -1,5 +1,5 @@
-!define INSTALLATION_LAYOUT_REGISTRY_KEY "Software\SagerNet\sing-box"
-!define TAILDROP_VERB_REGISTRY_KEY "Software\Classes\*\shell\Taildrop"
+!define INSTALLATION_LAYOUT_REGISTRY_KEY "Software\reF1nd\sing-box"
+!define TAILDROP_VERB_REGISTRY_KEY "Software\Classes\*\shell\Taildrop-reF1nd"
 
 Var installationValidationDialog
 Var installationValidationRepairButton
@@ -149,7 +149,7 @@ FunctionEnd
   StrCpy $previousInstallationID ""
   StrCpy $dataMigrationPrepared 0
   SetShellVarContext all
-  StrCpy $daemonDataDirectory "$APPDATA\sing-box-daemon"
+  StrCpy $daemonDataDirectory "$APPDATA\sing-box-daemon-reF1nd"
   StrCpy $0 0
   ReadRegDWORD $0 HKLM "${INSTALLATION_LAYOUT_REGISTRY_KEY}" "LayoutVersion"
   ${if} $0 == 2
@@ -178,7 +178,7 @@ FunctionEnd
     Pop $installationID
   ${endif}
   ${if} $daemonDataDirectory == ""
-    StrCpy $daemonDataDirectory "$APPDATA\sing-box-daemon"
+    StrCpy $daemonDataDirectory "$APPDATA\sing-box-daemon-reF1nd"
   ${endif}
   StrCpy $previousApplicationDataDirectory $applicationDataDirectory
   StrCpy $previousDaemonDataDirectory $daemonDataDirectory
@@ -186,7 +186,7 @@ FunctionEnd
   ${if} $hasExistingInstallation == 0
     ${if} $hasInstallationLayout == 0
     ${andif} $ServiceUserSid != ""
-      StrCpy $applicationDataDirectory "$APPDATA\sing-box"
+      StrCpy $applicationDataDirectory "$APPDATA\sing-box-reF1nd"
     ${endif}
     ${GetParameters} $R0
     ClearErrors
@@ -207,7 +207,7 @@ FunctionEnd
     ${endif}
   ${endif}
   ${if} $applicationDataDirectory == ""
-    StrCpy $fixedApplicationDataDirectory "$APPDATA\sing-box"
+    StrCpy $fixedApplicationDataDirectory "$APPDATA\sing-box-reF1nd"
     StrCpy $userIndependentApplicationData ${BST_CHECKED}
   ${else}
     StrCpy $fixedApplicationDataDirectory $applicationDataDirectory
@@ -218,13 +218,13 @@ FunctionEnd
   ${if} $0 == ""
     StrCpy $0 "$APPDATA"
   ${endif}
-  StrCpy $userApplicationDataDirectory "$0\sing-box"
+  StrCpy $userApplicationDataDirectory "$0\sing-box-reF1nd"
   SetShellVarContext all
   StrCpy $defaultInstallationDirectory $INSTDIR
   StrCpy $defaultApplicationDataDirectory $applicationDataDirectory
   StrCpy $defaultDaemonDataDirectory $daemonDataDirectory
   StrCpy $workingDirectory $daemonDataDirectory
-  StrCpy $dataTransitionStatePath "$APPDATA\sing-box-installer\data-transition.json"
+  StrCpy $dataTransitionStatePath "$APPDATA\sing-box-reF1nd-installer\data-transition.json"
   InitPluginsDir
   File /oname=$PLUGINSDIR\installer-preflight.ps1 "installer-preflight.ps1"
   File /oname=$PLUGINSDIR\installer-data.ps1 "installer-data.ps1"
@@ -679,7 +679,7 @@ FunctionEnd
       ${NSD_CreateButton} 0u 90u 100% 18u "$(repairInstallationPermissionsButton)"
       Pop $installationValidationRepairButton
       ${NSD_OnClick} $installationValidationRepairButton repairInstallationPermissions
-    ${elseif} $1 >= 10
+    ${elseif} $1 >= 12
     ${andif} $1 <= 18
       !insertmacro MUI_HEADER_TEXT "$(unsafeInstallationPageTitle)" "$(unsafeInstallationPageSubtitle)"
     ${else}
@@ -687,7 +687,7 @@ FunctionEnd
     ${endif}
     ${NSD_CreateLabel} 0u 0u 100% 84u "$installationValidationMessage"
     Pop $0
-    ${if} $installationValidationResult >= 10
+    ${if} $installationValidationResult >= 12
     ${andif} $installationValidationResult <= 18
       ${NSD_CreateButton} 0u 112u 100% 18u "$(unsafeInstallationButton)"
       Pop $installationValidationUnsafeButton
@@ -981,7 +981,7 @@ FunctionEnd
   StrCpy $applicationDataDirectory ""
   StrCpy $installationID ""
   SetShellVarContext all
-  StrCpy $daemonDataDirectory "$APPDATA\sing-box-daemon"
+  StrCpy $daemonDataDirectory "$APPDATA\sing-box-daemon-reF1nd"
   StrCpy $0 0
   ReadRegDWORD $0 HKLM "${INSTALLATION_LAYOUT_REGISTRY_KEY}" "LayoutVersion"
   ${if} $0 == 2
@@ -1014,8 +1014,8 @@ FunctionEnd
         StrCpy $0 "$LOCALAPPDATA"
         SetShellVarContext all
       ${endif}
-      RMDir /r "$0\SagerNet\SFW"
-      RMDir "$0\SagerNet"
+      RMDir /r "$0\reF1nd\SFW"
+      RMDir "$0\reF1nd"
       DeleteRegKey HKLM "${INSTALLATION_LAYOUT_REGISTRY_KEY}"
     ${endif}
 !macroend

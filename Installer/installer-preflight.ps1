@@ -183,6 +183,26 @@ function Repair-PathPermissions([string[]]$Paths) {
     }
 }
 
+function Assert-NoReparsePointAncestors([string]$TargetPath) {
+    $parentPath = [System.IO.Directory]::GetParent([System.IO.Path]::GetFullPath($TargetPath))
+    if ($null -eq $parentPath) {
+        return
+    }
+    $currentPath = Get-ExistingPath $parentPath.FullName
+    while ($true) {
+        $item = Get-Item -LiteralPath $currentPath -Force
+        if (-not $item.PSIsContainer -or ($item.Attributes -band $reparsePoint)) {
+            Write-InstallerOutput $currentPath
+            Exit-Installer 11
+        }
+        $nextParent = [System.IO.Directory]::GetParent($currentPath)
+        if ($null -eq $nextParent -or $nextParent.FullName -eq $currentPath) {
+            break
+        }
+        $currentPath = $nextParent.FullName
+    }
+}
+
 function Assert-PathAncestors([string]$Path, [string]$Volume, [int]$PermissionCode) {
     $paths = @(Get-AncestorPaths $Path $Volume)
     $unsafeAncestor = $null
@@ -282,7 +302,114 @@ function Get-UserApplicationDataPath([string]$UserID) {
             throw "The application data directory contains a reparse point: $path"
         }
     }
-    return Join-Path $path "sing-box"
+    return Join-Path $path "sing-box-reF1nd"
+}
+
+function Get-ProtectedOfficialPaths([string]$TargetUserSid = $UserSid) {
+    $paths = [System.Collections.Generic.List[string]]::new()
+    $addPath = {
+        param([object]$Candidate)
+        if ($Candidate -is [string] -and -not [string]::IsNullOrWhiteSpace($Candidate)) {
+            try {
+                if ([System.IO.Path]::IsPathRooted($Candidate)) {
+                    [void]$paths.Add([System.IO.Path]::GetFullPath($Candidate))
+                }
+            } catch {
+            }
+        }
+    }
+    $commonApplicationData = [Environment]::GetFolderPath(
+        [Environment+SpecialFolder]::CommonApplicationData
+    )
+    $programFiles = if (-not [string]::IsNullOrWhiteSpace($env:ProgramW6432)) {
+        $env:ProgramW6432
+    } else {
+        [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
+    }
+    foreach ($defaultPath in @(
+            (Join-Path $commonApplicationData "sing-box-daemon"),
+            (Join-Path $commonApplicationData "sing-box"),
+            (Join-Path $commonApplicationData "sing-box-windows"),
+            (Join-Path $programFiles "sing-box"),
+            (Join-Path $programFiles "SFW.Service")
+        )) {
+        & $addPath $defaultPath
+    }
+    foreach ($view in @(
+            [Microsoft.Win32.RegistryView]::Registry64,
+            [Microsoft.Win32.RegistryView]::Registry32
+        )) {
+        $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey(
+            [Microsoft.Win32.RegistryHive]::LocalMachine,
+            $view
+        )
+        try {
+            $layout = $machine.OpenSubKey("SOFTWARE\SagerNet\sing-box")
+            if ($null -ne $layout) {
+                try {
+                    foreach ($valueName in @("DaemonDataDirectory", "ApplicationDataDirectory")) {
+                        & $addPath ($layout.GetValue($valueName))
+                    }
+                } finally {
+                    $layout.Dispose()
+                }
+            }
+            foreach ($productKey in @(
+                    "SOFTWARE\b04debae-1e49-5a92-ae01-360bcd3e85c5",
+                    "SOFTWARE\b6d2f0ca-087a-57c9-83bc-d950658cb858"
+                )) {
+                $product = $machine.OpenSubKey($productKey)
+                if ($null -ne $product) {
+                    try {
+                        & $addPath ($product.GetValue("InstallLocation"))
+                    } finally {
+                        $product.Dispose()
+                    }
+                }
+            }
+        } finally {
+            $machine.Dispose()
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($TargetUserSid)) {
+        try {
+            $sid = [System.Security.Principal.SecurityIdentifier]::new($TargetUserSid)
+            $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey(
+                [Microsoft.Win32.RegistryHive]::LocalMachine,
+                [Microsoft.Win32.RegistryView]::Registry64
+            )
+            try {
+                $profile = $machine.OpenSubKey("SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($sid.Value)")
+                if ($null -ne $profile) {
+                    try {
+                        $profilePath = $profile.GetValue("ProfileImagePath")
+                        if ($profilePath -is [string] -and -not [string]::IsNullOrWhiteSpace($profilePath)) {
+                            $expandedProfile = [Environment]::ExpandEnvironmentVariables($profilePath)
+                            & $addPath (Join-Path $expandedProfile "AppData\Roaming\sing-box")
+                            & $addPath (Join-Path $expandedProfile "AppData\Local\sing-box")
+                        }
+                    } finally {
+                        $profile.Dispose()
+                    }
+                }
+            } finally {
+                $machine.Dispose()
+            }
+        } catch {
+        }
+    }
+    return $paths
+}
+
+function Assert-NotOfficialPath([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        return
+    }
+    foreach ($officialPath in @(Get-ProtectedOfficialPaths $UserSid)) {
+        if (Test-PathOverlap $Path $officialPath) {
+            throw "The directory overlaps an official sing-box installation: $officialPath"
+        }
+    }
 }
 
 if ($MyInvocation.InvocationName -eq ".") {
@@ -290,6 +417,59 @@ if ($MyInvocation.InvocationName -eq ".") {
 }
 
 try {
+    $InstallationDirectory = [System.IO.Path]::GetFullPath($InstallationDirectory)
+    if ([string]::IsNullOrWhiteSpace($DaemonWorkingDirectory)) {
+        $commonApplicationData = [Environment]::GetFolderPath(
+            [Environment+SpecialFolder]::CommonApplicationData
+        )
+        $DaemonWorkingDirectory = Join-Path $commonApplicationData "sing-box-daemon-reF1nd"
+    }
+    $workingDirectory = [System.IO.Path]::GetFullPath($DaemonWorkingDirectory)
+    if (-not [string]::IsNullOrWhiteSpace($ApplicationDataDirectory)) {
+        $ApplicationDataDirectory = [System.IO.Path]::GetFullPath($ApplicationDataDirectory)
+    }
+
+    # Mandatory isolation checks run unconditionally before any ACL repair, reset, or deletion
+    # and cannot be bypassed by -AllowUnsafeInstallationDirectory.
+    $protectedOfficialPaths = @(Get-ProtectedOfficialPaths $UserSid)
+    foreach ($officialPath in $protectedOfficialPaths) {
+        if (Test-PathOverlap $InstallationDirectory $officialPath) {
+            Write-InstallerOutput "The installation directory overlaps an official sing-box installation: $officialPath"
+            Exit-Installer 30
+        }
+        if (Test-PathOverlap $workingDirectory $officialPath) {
+            Write-InstallerOutput $workingDirectory
+            Exit-Installer 23
+        }
+        if (-not [string]::IsNullOrWhiteSpace($ApplicationDataDirectory) -and
+            (Test-PathOverlap $ApplicationDataDirectory $officialPath)) {
+            Write-InstallerOutput $ApplicationDataDirectory
+            Exit-Installer 24
+        }
+    }
+    if (Test-PathOverlap $InstallationDirectory $workingDirectory) {
+        Write-InstallerOutput $workingDirectory
+        Exit-Installer 23
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ApplicationDataDirectory) -and
+        ((Test-PathOverlap $InstallationDirectory $ApplicationDataDirectory) -or
+            (Test-PathOverlap $workingDirectory $ApplicationDataDirectory))) {
+        Write-InstallerOutput $ApplicationDataDirectory
+        Exit-Installer 24
+    }
+
+    # Reject reparse points on the installation directory or any existing ancestor unconditionally
+    # so directory junctions or symlinks cannot bypass official-path isolation via
+    # -AllowUnsafeInstallationDirectory.
+    if (Test-Path -LiteralPath $InstallationDirectory) {
+        $directory = Get-Item -LiteralPath $InstallationDirectory -Force
+        if (-not $directory.PSIsContainer -or ($directory.Attributes -band $reparsePoint) -or
+            [Box.Installer.DirectoryAccessControl]::ContainsReparsePoint($InstallationDirectory)) {
+            Exit-Installer 10
+        }
+    }
+    Assert-NoReparsePointAncestors $InstallationDirectory
+
     if (-not $AllowUnsafeInstallationDirectory) {
         try {
             $volume = Resolve-FixedNTFSVolume $InstallationDirectory -Installation
@@ -297,25 +477,7 @@ try {
             Write-InstallerOutput $_.Exception.Message
             Exit-Installer 16
         }
-        if (Test-Path -LiteralPath $InstallationDirectory) {
-            $directory = Get-Item -LiteralPath $InstallationDirectory -Force
-            if (-not $directory.PSIsContainer -or ($directory.Attributes -band $reparsePoint) -or
-                [Box.Installer.DirectoryAccessControl]::ContainsReparsePoint($InstallationDirectory)) {
-                Exit-Installer 10
-            }
-        }
         Assert-PathAncestors $InstallationDirectory $volume 13
-    }
-    if ([string]::IsNullOrWhiteSpace($DaemonWorkingDirectory)) {
-        $commonApplicationData = [Environment]::GetFolderPath(
-            [Environment+SpecialFolder]::CommonApplicationData
-        )
-        $DaemonWorkingDirectory = Join-Path $commonApplicationData "sing-box-daemon"
-    }
-    $workingDirectory = [System.IO.Path]::GetFullPath($DaemonWorkingDirectory)
-    if (Test-PathOverlap $InstallationDirectory $workingDirectory) {
-        Write-InstallerOutput $workingDirectory
-        Exit-Installer 23
     }
     try {
         Assert-PathAncestors $workingDirectory (Resolve-FixedNTFSVolume $workingDirectory) 17
@@ -325,12 +487,6 @@ try {
     }
 
     if (-not [string]::IsNullOrWhiteSpace($ApplicationDataDirectory)) {
-        $ApplicationDataDirectory = [System.IO.Path]::GetFullPath($ApplicationDataDirectory)
-        if ((Test-PathOverlap $InstallationDirectory $ApplicationDataDirectory) -or
-            (Test-PathOverlap $workingDirectory $ApplicationDataDirectory)) {
-            Write-InstallerOutput $ApplicationDataDirectory
-            Exit-Installer 24
-        }
         try {
             Assert-PathAncestors $ApplicationDataDirectory (Resolve-FixedNTFSVolume $ApplicationDataDirectory) 18
             if (Test-Path -LiteralPath $ApplicationDataDirectory) {
@@ -368,6 +524,12 @@ try {
             }
         } elseif (-not [string]::IsNullOrWhiteSpace($UserSid)) {
             $applicationPath = Get-UserApplicationDataPath $UserSid
+            foreach ($officialPath in $protectedOfficialPaths) {
+                if (Test-PathOverlap $applicationPath $officialPath) {
+                    Write-InstallerOutput $applicationPath
+                    Exit-Installer 24
+                }
+            }
             if ((Test-PathOverlap $InstallationDirectory $applicationPath) -or
                 (Test-PathOverlap $workingDirectory $applicationPath)) {
                 Write-InstallerOutput $applicationPath
@@ -417,7 +579,7 @@ try {
         [System.Security.Principal.SecurityIdentifier]
     ))
     if ($rules.Count -eq 3 -or $rules.Count -eq 4) {
-        $expectedIdentities[(Get-ServiceSid "sing-box-daemon")] = $false
+        $expectedIdentities[(Get-ServiceSid "sing-box-daemon-reF1nd")] = $false
     }
     if ($rules.Count -eq 4) {
         $legacyUser = $UserSid

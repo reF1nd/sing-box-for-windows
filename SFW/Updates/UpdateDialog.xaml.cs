@@ -96,11 +96,18 @@ public sealed partial class UpdateDialog : ContentDialog
                 if (result != Libbox.UpdateStarted)
                 {
                     SetBusy(false);
+                    if (result == Libbox.UpdateSignerMismatch)
+                    {
+                        await DialogQueue.ShowAlertAsync(new AlertState(
+                            Title: L.Get("SignatureMismatch"),
+                            Message: L.Get("SignatureMismatchDescription"),
+                            Actions: [new AlertAction(L.Get("OK"), AlertRole.Cancel, IsDefault: true)]), XamlRoot);
+                        return;
+                    }
                     var confirmed = false;
                     await DialogQueue.ShowAlertAsync(new AlertState(
                         Title: result switch
                         {
-                            Libbox.UpdateSignerMismatch => L.Get("SignatureMismatch"),
                             Libbox.UpdateNotNewer => L.Get("NotANewerVersion"),
                             _ => throw new InvalidOperationException(L.Get("UnknownUpdateResult")),
                         },

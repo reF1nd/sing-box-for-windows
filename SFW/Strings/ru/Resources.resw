@@ -220,7 +220,7 @@
     <value>Подключиться</value>
   </data>
   <data name="ConnectToServiceFailed" xml:space="preserve">
-    <value>Не удалось подключиться к службе sing-box.</value>
+    <value>Не удалось подключиться к службе sing-box-reF1nd.</value>
   </data>
   <data name="ConnectViaSSH" xml:space="preserve">
     <value>Подключиться по SSH</value>
@@ -370,7 +370,7 @@
     <value>Не удалось обновить конфигурацию</value>
   </data>
   <data name="CouldntUpdateSingBox" xml:space="preserve">
-    <value>Не удалось обновить sing-box</value>
+    <value>Не удалось обновить sing-box-reF1nd</value>
   </data>
   <data name="CrashReport" xml:space="preserve">
     <value>Отчёт о сбое</value>
@@ -607,7 +607,7 @@
     <value>Включить отчёт об энергопотреблении</value>
   </data>
   <data name="EncryptWithAgeForProjectS" xml:space="preserve">
-    <value>Шифровать с помощью age для Project S</value>
+    <value>Шифровать с помощью age для reF1nd</value>
   </data>
   <data name="EncryptedArchive" xml:space="preserve">
     <value>Зашифрованный архив</value>
@@ -880,7 +880,7 @@
     <value>Завершать все соединения для освобождения памяти при превышении лимита памяти службы.</value>
   </data>
   <data name="LanguageChangeNotice" xml:space="preserve">
-    <value>Перезапустите sing-box, чтобы применить новый язык.</value>
+    <value>Перезапустите sing-box-reF1nd, чтобы применить новый язык.</value>
   </data>
   <data name="LanguageComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Язык</value>
@@ -1254,6 +1254,9 @@
   <data name="RedoButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Повторить</value>
   </data>
+  <data name="CoreSourceCodeMenuFlyoutItem.Text" xml:space="preserve">
+    <value>Исходный код ядра</value>
+  </data>
   <data name="ReleasesMenuFlyoutItem.Text" xml:space="preserve">
     <value>Релизы</value>
   </data>
@@ -1318,7 +1321,7 @@
     <value>Файлы конфигурации могут содержать личные данные и не должны публиковаться.</value>
   </data>
   <data name="ReportEncryptionDescription" xml:space="preserve">
-    <value>{0} — современный и безопасный инструмент асимметричного шифрования. При включении ZIP-файл шифруется открытым ключом этого проекта, поэтому его можно публиковать в открытом доступе, например в GitHub issues.</value>
+    <value>{0} — современный и безопасный инструмент асимметричного шифрования. При включении ZIP-файл шифруется открытым ключом reF1nd, поэтому его можно публиковать в открытом доступе, например в GitHub issues.</value>
   </data>
   <data name="ReportLogPrivacyNotice" xml:space="preserve">
     <value>Журналы и файлы конфигурации могут содержать личные данные и не должны публиковаться.</value>
@@ -1438,7 +1441,7 @@
     <value>Служба не установлена</value>
   </data>
   <data name="ServiceNotRunning" xml:space="preserve">
-    <value>Служба sing-box не запущена</value>
+    <value>Служба sing-box-reF1nd не запущена</value>
   </data>
   <data name="ServiceNotRunningStatus" xml:space="preserve">
     <value>Служба не запущена</value>
@@ -1533,8 +1536,11 @@
   <data name="SignatureMismatch" xml:space="preserve">
     <value>Несовпадение подписи</value>
   </data>
+  <data name="SignatureMismatchDescription" xml:space="preserve">
+    <value>Подпись загруженного установщика не совпадает с установленной службой sing-box-reF1nd.</value>
+  </data>
   <data name="SingBoxProfile" xml:space="preserve">
-    <value>Конфигурация sing-box</value>
+    <value>Конфигурация sing-box-reF1nd</value>
   </data>
   <data name="SixtySeconds" xml:space="preserve">
     <value>60 секунд</value>

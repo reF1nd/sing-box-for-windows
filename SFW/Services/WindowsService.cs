@@ -4,12 +4,21 @@ namespace SFW.Services;
 
 internal static partial class WindowsService
 {
-    internal const string Name = "sing-box-windows";
-    internal const string Executable = "SFW.Service.exe";
-    internal const string CrashDumpFolder = @"%LOCALAPPDATA%\sing-box\crash_dumps";
+    internal const string Name = "sing-box-windows-reF1nd";
+    internal const string Executable = "SFW.Service-reF1nd.exe";
+    internal const string DataDirectoryName = "sing-box-daemon-reF1nd";
+    internal const string CrashDumpFolder = @"%LOCALAPPDATA%\reF1nd\SFW\crash_dumps";
+    internal const string ProductRegistryKey = @"SOFTWARE\a3134e78-f42e-5b87-b700-54c78ed07b2a";
+    internal static readonly string LegacyInstallDirectory = Path.Combine(
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ProgramW6432"))
+            ? Environment.GetEnvironmentVariable("ProgramW6432")!
+            : Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        "SFW.Service-reF1nd");
     private static readonly string BundledExecutable = Path.Combine(AppContext.BaseDirectory, Executable);
 
     internal static string ImagePath => $"\"{BundledExecutable}\" run";
+
+    internal static string LegacyImagePath => $"\"{Path.Combine(LegacyInstallDirectory, Executable)}\" run";
 
     internal static string? RegisteredImagePath => Registry.GetValue(
         $@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\{Name}", "ImagePath", null) as string;

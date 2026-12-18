@@ -1,6 +1,9 @@
-# sing-box-for-windows
+# sing-box-for-windows (reF1nd)
 
-Experimental Windows client for sing-box, the universal proxy platform.
+Windows client fork for [reF1nd/sing-box](https://github.com/reF1nd/sing-box), based on SagerNet/sing-box-for-windows.
+
+- Documentation: https://ref1nd.github.io/sing-box-docs/en/docs/
+- Releases: https://github.com/reF1nd/sing-box-releases/releases
 
 ## License
 
